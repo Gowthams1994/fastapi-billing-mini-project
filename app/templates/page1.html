@@ -1,0 +1,170 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Billing Page - Create Bill</title>
+  <style>
+    /* minimal styling so the reviewer isn't distracted */
+    body { font-family: Arial, sans-serif; margin: 20px; }
+    .row { margin: 6px 0; display:flex; gap:8px; align-items:center; }
+    input[type="text"], input[type="number"], input[type="email"] { padding:6px; }
+    .products { margin-bottom: 12px; }
+    .btn { padding:6px 10px; background:#2d8cf0; color:#fff; border:none; cursor:pointer; }
+    .btn-muted { background:#ddd; color:#111; }
+    .denoms { display:flex; gap:12px; flex-wrap:wrap; margin-top:8px; }
+    .denom { display:flex; flex-direction:column; align-items:flex-start; width:120px; }
+    label { font-size:13px; }
+  </style>
+</head>
+<body>
+  <h2>Billing Page — Create Bill</h2>
+
+  <div>
+    <label>Customer Email:</label>
+    <input id="customer_email" type="email" placeholder="email@example.com" />
+  </div>
+
+  <h3>Products</h3>
+  <div class="products" id="products">
+    <!-- product rows inserted here -->
+  </div>
+
+  <div class="row">
+    <button id="addRow" class="btn">Add New</button>
+  </div>
+
+  <hr />
+
+  <h3>Denominations (available in shop)</h3>
+  <div class="denoms">
+    <div class="denom"><label>500</label><input id="den_500" type="number" min="0" value="0"/></div>
+    <div class="denom"><label>50</label><input id="den_50" type="number" min="0" value="0"/></div>
+    <div class="denom"><label>20</label><input id="den_20" type="number" min="0" value="0"/></div>
+    <div class="denom"><label>10</label><input id="den_10" type="number" min="0" value="0"/></div>
+    <div class="denom"><label>5</label><input id="den_5" type="number" min="0" value="0"/></div>
+    <div class="denom"><label>2</label><input id="den_2" type="number" min="0" value="0"/></div>
+    <div class="denom"><label>1</label><input id="den_1" type="number" min="0" value="0"/></div>
+  </div>
+
+  <div style="margin-top:12px;">
+    <label>Cash paid by customer (INR)</label>
+    <input id="cash_paid" type="number" min="0" step="0.01" value="0" />
+  </div>
+
+  <div style="margin-top:18px;">
+    <button id="generate" class="btn">Generate Bill</button>
+    <button id="cancel" class="btn btn-muted" type="button">Cancel</button>
+  </div>
+
+  <script>
+    // Helper to create a product row
+    function newProductRow(productId='', qty=1) {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'row product-row';
+
+      const pid = document.createElement('input');
+      pid.type = 'text';
+      pid.placeholder = 'Product ID';
+      pid.className = 'product-id';
+      pid.value = productId;
+
+      const q = document.createElement('input');
+      q.type = 'number';
+      q.min = 1;
+      q.step = 1;
+      q.value = qty;
+      q.className = 'product-qty';
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'btn btn-muted';
+      removeBtn.textContent = 'Remove';
+      removeBtn.onclick = () => wrapper.remove();
+
+      wrapper.appendChild(pid);
+      wrapper.appendChild(q);
+      wrapper.appendChild(removeBtn);
+
+      return wrapper;
+    }
+
+    // Add an initial three rows (as in screenshot)
+    const productsDiv = document.getElementById('products');
+    productsDiv.appendChild(newProductRow());
+    productsDiv.appendChild(newProductRow());
+    productsDiv.appendChild(newProductRow());
+
+    document.getElementById('addRow').addEventListener('click', () => {
+      productsDiv.appendChild(newProductRow());
+    });
+
+    document.getElementById('cancel').addEventListener('click', () => {
+      // reset form
+      document.getElementById('customer_email').value = '';
+      document.getElementById('cash_paid').value = 0;
+      // remove product rows and add three empty ones
+      productsDiv.innerHTML = '';
+      productsDiv.appendChild(newProductRow());
+      productsDiv.appendChild(newProductRow());
+      productsDiv.appendChild(newProductRow());
+    });
+
+    document.getElementById('generate').addEventListener('click', async () => {
+      // Build payload
+      const email = document.getElementById('customer_email').value.trim();
+      const cashPaid = parseFloat(document.getElementById('cash_paid').value || 0);
+      const denoms = {
+        "_500": parseInt(document.getElementById('den_500').value || 0),
+        "_50": parseInt(document.getElementById('den_50').value || 0),
+        "_20": parseInt(document.getElementById('den_20').value || 0),
+        "_10": parseInt(document.getElementById('den_10').value || 0),
+        "_5": parseInt(document.getElementById('den_5').value || 0),
+        "_2": parseInt(document.getElementById('den_2').value || 0),
+        "_1": parseInt(document.getElementById('den_1').value || 0)
+      };
+
+      const items = [];
+      document.querySelectorAll('.product-row').forEach(row => {
+        const pid = row.querySelector('.product-id').value.trim();
+        const qty = parseInt(row.querySelector('.product-qty').value || 0);
+        if (pid && qty > 0) items.push({ product_id: pid, quantity: qty });
+      });
+
+      if (items.length === 0) {
+        alert('Add at least one product with Product ID and quantity.');
+        return;
+      }
+
+      const payload = {
+        customer_email: email,
+        items,
+        denominations: denoms,
+        cash_paid: cashPaid
+      };
+
+      try {
+        const res = await fetch('/api/generate-bill', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+          const text = await res.text();
+          alert('Server error: ' + text);
+          return;
+        }
+        const json = await res.json();
+        // json contains sale_id and invoice_path. Redirect to invoice page
+        if (json.sale_id) {
+          window.location.href = `/invoices/${json.sale_id}`;
+        } else {
+          alert('Bill generated. Response: ' + JSON.stringify(json));
+        }
+      } catch (err) {
+        alert('Network error: ' + err.message);
+      }
+    });
+  </script>
+</body>
+</html>
+

@@ -1,0 +1,58 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <title>Invoice - {{ sale.id }}</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin:24px; }
+    table { border-collapse: collapse; width:100%; margin-bottom:12px; }
+    th, td { border:1px solid #ddd; padding:8px; text-align:left; }
+    th { background:#f4f4f4; }
+    .summary { margin-top:12px; }
+    .small { font-size:13px; color:#555; }
+  </style>
+</head>
+<body>
+  <h2>Invoice #{{ sale.id }}</h2>
+  <p><strong>Customer:</strong> {{ sale.customer_email or "N/A" }} &nbsp; <span class="small">Created: {{ sale.created_at }}</span></p>
+
+  <h3>Items</h3>
+  <table>
+    <thead><tr><th>Product ID</th><th>Name</th><th>Unit Price</th><th>Qty</th><th>Tax %</th><th>Line Total</th></tr></thead>
+    <tbody>
+    {% for it in items %}
+      <tr>
+        <td>{{ it.product_id }}</td>
+        <td>{{ it.product_name }}</td>
+        <td>{{ "%.2f"|format(it.unit_price) }}</td>
+        <td>{{ it.quantity }}</td>
+        <td>{{ "%.2f"|format(it.tax_percent) }}</td>
+        <td>{{ "%.2f"|format(it.total_price) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="summary">
+    <p>Total without tax: <strong>{{ "%.2f"|format(sale.total_without_tax) }}</strong></p>
+    <p>Total tax: <strong>{{ "%.2f"|format(sale.total_tax) }}</strong></p>
+    <p>Net total: <strong>{{ "%.2f"|format(sale.total) }}</strong></p>
+    <p>Cash paid: <strong>{{ "%.2f"|format(sale.cash_paid) }}</strong></p>
+    <p>Balance to return: <strong>{{ "%.2f"|format(sale.balance) }}</strong></p>
+  </div>
+
+  <h3>Change breakdown</h3>
+  <ul>
+    {% for denom, count in change.items() %}
+      <li>{{ denom }} : {{ count }}</li>
+    {% endfor %}
+  </ul>
+
+  <p>
+    <a href="/invoices/{{ sale.id }}/pdf" target="_blank">Download PDF Invoice</a>
+  </p>
+
+  <p><a href="/">Back to billing page</a></p>
+</body>
+</html>
+
